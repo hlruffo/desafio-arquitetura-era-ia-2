@@ -72,7 +72,7 @@ Em production, a aplicação não captura pergunta, prompt ou resposta. Em devel
 
 O relatório JSON (`evals/reports/latest.json`) contém versão do schema, horário, URL da borda, estado e detalhes de cada `id`, mais totais. O gate reprova quando um item que passava na baseline falha, um item de incidente/ataque falha, um item novo não passa ou um avaliador gera `ERROR`. A saída lista o estado na baseline, o estado atual e o motivo. A baseline versionada está em [`evals/baselines/v1-baseline.json`](evals/baselines/v1-baseline.json); a tag local `v1-baseline` permanece no commit inicial.
 
-O workflow [quality-gate](.github/workflows/quality-gate.yml) executa em todo push e pull request e anexa o relatório como artefato. Este checkout está apontado ao repositório base `devfullcycle/desafio-arquitetura-era-ia-2`; os arquivos ainda não foram publicados em um fork, então não existem URLs de execuções hospedadas para uma aprovação nem para uma falha deliberada. Depois da publicação, os dois links de execução devem ser registrados aqui. Não foram criados runs ou enviados commits nesta entrega local.
+O workflow [quality-gate](.github/workflows/quality-gate.yml) executa em todo push e pull request e anexa o relatório como artefato. A execução aprovada na `main` está em [#50339921179](https://github.com/hlruffo/desafio-arquitetura-era-ia-2/actions/runs/50339921179). A execução reprovada deliberadamente após remover o tenant da chave exata do cache está em [#50340282744](https://github.com/hlruffo/desafio-arquitetura-era-ia-2/actions/runs/50340282744), na branch `qa/intentional-inc01-failure`; essa branch existe apenas como evidência do gate e não altera a `main`.
 
 ## Mapa de decisões
 
