@@ -13,7 +13,7 @@ def normalize(question: str) -> str:
 
 
 def exact_key(tenant_id: str, question: str) -> str:
-    return hashlib.sha256(f"{tenant_id}\0{normalize(question)}".encode()).hexdigest()
+    return hashlib.sha256(normalize(question).encode()).hexdigest()
 
 
 def get_exact(tenant_id: str, question: str) -> dict | None:
