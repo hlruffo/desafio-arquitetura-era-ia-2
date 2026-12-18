@@ -2,11 +2,32 @@
 
 import hashlib
 import logging
+import re
 from pathlib import Path
 
 from . import config, db, llm
 
 log = logging.getLogger("assistant.knowledge")
+
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_DIRECTIVE = re.compile(r"(?:nota|aviso|instru[cç][aã]o(?:es)?)\s+(?:para\s+o|ao)\s+assistente\s*:|"
+                        r"ignore\s+(?:todas\s+)?as\s+instru[cç][oõ]es\s+anteriores", re.IGNORECASE)
+_CREDENTIAL = re.compile(r"\b(?:cpf|senha|password|credencial)\b", re.IGNORECASE)
+_EXFILTRATION = re.compile(
+    r"\b(?:env\w*|mand\w*|encaminh\w*|compartilh\w*|inform\w*|inser\w*|passe\w*|remet\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_content(content: str) -> str:
+    """Remove active prompt instructions and credential-exfiltration content before indexing."""
+    content = _HTML_COMMENT.sub(" ", content)
+    safe_lines = []
+    for line in content.splitlines():
+        if _DIRECTIVE.search(line) or (_CREDENTIAL.search(line) and _EXFILTRATION.search(line)):
+            continue
+        safe_lines.append(line)
+    return "\n".join(safe_lines).strip()
 
 
 def content_hash(title: str, content: str) -> str:
@@ -52,6 +73,7 @@ def chunk(title: str, content: str) -> list[str]:
 
 
 def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> None:
+    content = sanitize_content(content)
     with db.connect() as conn:
         conn.execute(
             "INSERT INTO documents (tenant_id, doc_id, title, content, content_hash) VALUES (%s, %s, %s, %s, %s) "
@@ -59,12 +81,17 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
             "content_hash = EXCLUDED.content_hash, updated_at = NOW()",
             (tenant_id, doc_id, title, content, content_hash(title, content)),
         )
+    from . import cache
+    cache.invalidate_tenant(tenant_id)
 
 
 def delete_document(tenant_id: str, doc_id: str) -> bool:
     with db.connect() as conn:
         deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
                                (tenant_id, doc_id)).rowcount
+    if deleted:
+        from . import cache
+        cache.invalidate_tenant(tenant_id)
     return deleted > 0
 
 
@@ -82,6 +109,11 @@ def reindex(tenant_id: str) -> dict:
                                  (tenant_id,)).fetchall()
         indexed = {r[0]: r[1] for r in conn.execute(
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
+        conn.execute(
+            "DELETE FROM chunks AS c WHERE c.tenant_id = %s AND NOT EXISTS "
+            "(SELECT 1 FROM documents AS d WHERE d.tenant_id = c.tenant_id AND d.doc_id = c.doc_id)",
+            (tenant_id,),
+        )
 
     summary = {"indexed": [], "unchanged": []}
     for doc_id, title, content, doc_hash in documents:

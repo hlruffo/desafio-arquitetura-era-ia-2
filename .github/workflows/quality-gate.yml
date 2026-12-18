@@ -1,0 +1,27 @@
+name: quality-gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create local provider configuration
+        run: cp .env.example .env
+      - name: Build and start the full environment
+        run: docker compose up -d --build --wait
+      - name: Run paired quality gate
+        run: python evals/gate.py
+      - name: Save evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-report
+          path: evals/reports/latest.json
+          if-no-files-found: ignore
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
